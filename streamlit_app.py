@@ -13,6 +13,7 @@ DATA = Path(__file__).parent / "data_clean" / "county_table_finance_wage.csv"
 TOP_N = 25
 SMALL_JOBS = 100  # below this many finance jobs, a county's average wage rests on few people
 COORDINATES = Path(__file__).parent / "data_clean" / "county_coordinates.csv"
+SOUND = Path(__file__).parent / "assets" / "pow.wav"  # made by scripts/make_pow_sound.py
 # state outlines, fetched by the visitor's browser (vega-datasets us-10m)
 STATES_URL = "https://cdn.jsdelivr.net/npm/vega-datasets@v3.3.1/data/us-10m.json"
 INK = "#141414"
@@ -85,6 +86,15 @@ h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !importan
 .power-bar { height: 12px; border: 2px solid #141414; border-radius: 6px; background: #FFFFFF; overflow: hidden; }
 .power-bar i { display: block; height: 100%; }
 .power-real { font-size: 0.85rem; line-height: 1.3; padding: 0.15rem 0 0.2rem; }
+/* cards jump in when results load or change; no movement for visitors who ask for less of it */
+@keyframes hero-in { from { opacity: 0; transform: scale(0.6) rotate(-4deg); } to { opacity: 1; transform: none; } }
+.hero { animation: hero-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.hero:nth-child(2) { animation-delay: 0.15s; }
+.hero:nth-child(3) { animation-delay: 0.3s; }
+@media (prefers-reduced-motion: reduce) {
+    .hero { animation: none; }
+    [data-testid="stBalloons"] { display: none; }
+}
 /* map and chart hover boxes: do not cut off the factor names */
 #vg-tooltip-element table tr td.key { max-width: 360px !important; }
 /* captions are faded by default; keep them dark enough to read */
@@ -313,6 +323,12 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
 - **These are countywide figures.** They say nothing about a particular neighborhood, employer or apartment.
 """)
 
+    st.subheader("Sound and animation")
+    st.markdown("""
+- **"POW!" sound.** Source: made for this site by its own script, `scripts/make_pow_sound.py`, from random noise and tones. License: it contains no recording or sample from anyone else, so no third-party license applies and it is free to use here. It plays only when you press the celebrate button.
+- **Balloons and card animation.** Balloons are built into Streamlit, the free software this site runs on. They appear once when your results first load and again when you press the button. If your device is set to reduce motion, the balloons and card animation are turned off.
+""")
+
 
 st.set_page_config(page_title="County Heroes", layout="wide")  # room for all columns
 st.html(COMIC_STYLE)
@@ -371,6 +387,16 @@ with rank_tab:
         f"A power score (0–100) is the percent of the {len(ranked):,} ranked counties that are the same or "
         "worse on that factor. Higher is always better, so cheaper rent scores higher."
     )
+    # balloons once, when a visitor first sees results; sound only when asked for
+    if "celebrated" not in st.session_state:
+        st.session_state["celebrated"] = 0
+        st.balloons()
+    if st.button("POW! Celebrate my heroes (plays a sound)", type="primary"):
+        st.session_state["celebrated"] += 1
+        st.balloons()
+        # Streamlit autoplays a given player only once, so each press gets a different stop time.
+        # All of them are far past the end of the half-second sound.
+        st.audio(SOUND, autoplay=True, end_time=60 + st.session_state["celebrated"])
     st.markdown("**Power key:** what each column in the table measures, and where it comes from.")
     st.markdown(power_key())
     st.dataframe(
