@@ -1,0 +1,20 @@
+# Project folders that stay off GitHub
+data_raw/
+notes/
+output/
+.venv/
+
+# Secrets and keys
+.env
+.env.*
+*.env
+*.key
+*.pem
+*.p12
+*.pfx
+credentials.json
+secrets.toml
+
+# Python cache
+__pycache__/
+*.pyc
