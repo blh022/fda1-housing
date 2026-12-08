@@ -8,10 +8,21 @@ import streamlit as st
 # relative to this file, so it works wherever the app is started from
 DATA = Path(__file__).parent / "data_clean" / "county_table_education.csv"
 TOP_N = 25
+# heading details that .streamlit/config.toml cannot set
+HEADING_STYLE = """
+<style>
+h1 { border-bottom: 4px double #A8451F; padding-bottom: 0.6rem !important; }
+h1::before {
+    content: "THE COUNTY FIELD GUIDE"; display: block; color: #A8451F;
+    font-family: "Libre Franklin", sans-serif; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.2em;
+}
+h3 { border-left: 6px solid #A8451F; padding: 0 0 0 0.7rem !important; margin: 1.4rem 0 0.8rem !important; }
+</style>
+"""
 CHART_N = 10
 # one color per factor, and a separate pair for the two compared counties
-FACTOR_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
-COUNTY_COLORS = ["#008a17", "#6a4ce2"]
+FACTOR_COLORS = ["#1F63A8", "#C65D2E", "#2F8F6F", "#C9961A"]
+COUNTY_COLORS = ["#8E3B76", "#2E8B57"]
 # how each factor's real value is labeled and written in the comparison
 VALUE_FORMATS = {
     "rent_share": ("Rent (% of income)", "{:.2f}%"),
@@ -135,6 +146,7 @@ The chart of the top {CHART_N} splits each fit score into weight × percentile s
 
 
 st.set_page_config(page_title="Where Should a Finance Graduate Live?", layout="wide")  # room for all columns
+st.html(HEADING_STYLE)
 st.title("Where Should a Finance Graduate Live?")
 rank_tab, how_tab = st.tabs(["Rank counties", "How this works"])
 
@@ -214,7 +226,7 @@ with rank_tab:
     ])
     county_axis = alt.Y("County:N", sort=best_labels, title="County", axis=alt.Axis(labelLimit=260))
     points_scale = alt.Scale(domain=[0, 105])  # a little room for the total at the end of a bar
-    bars = alt.Chart(parts).mark_bar(size=22, stroke="white", strokeWidth=1).encode(
+    bars = alt.Chart(parts).mark_bar(size=22, stroke="#FBF7F0", strokeWidth=1).encode(
         y=county_axis,
         x=alt.X("Points:Q", stack="zero", scale=points_scale, title="Fit score (points out of 100)"),
         color=alt.Color("Factor:N", scale=alt.Scale(domain=names, range=FACTOR_COLORS),

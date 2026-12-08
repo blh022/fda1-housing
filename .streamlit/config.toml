@@ -1,0 +1,16 @@
+# "County field guide": a real-estate magazine look. Warm paper, ink text, brick accent.
+[theme]
+base = "light"
+primaryColor = "#A8451F"
+backgroundColor = "#FBF7F0"
+secondaryBackgroundColor = "#F1E8D8"
+textColor = "#23262B"
+linkColor = "#1F63A8"
+borderColor = "#DCCFB8"
+dataframeBorderColor = "#DCCFB8"
+dataframeHeaderBackgroundColor = "#F1E8D8"
+baseRadius = "4px"
+font = "Libre Franklin:https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap"
+headingFont = "Playfair Display:https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap"
+headingFontSizes = ["3rem", "2rem", "1.65rem"]
+headingFontWeights = [800, 700, 700]
