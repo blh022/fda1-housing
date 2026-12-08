@@ -217,15 +217,16 @@ def show_methodology():
     ranked, total_counties = load_counties()
     n = len(ranked)
 
-    st.subheader("The question")
-    st.markdown(
-        "County Heroes helps a finance graduate compare U.S. counties as places to live. It ranks "
-        "counties on rent, people moving in, job growth, education and pay in finance and insurance "
-        "jobs, weighted by what you say matters; it does not measure home prices, and its pay figure "
-        "is an average for all such jobs, not a starting salary."
-    )
+    section("WHY?", "The question")
+    with st.container(key="bubble_question"):
+        st.markdown(
+            "County Heroes helps a finance graduate compare U.S. counties as places to live. It ranks "
+            "counties on rent, people moving in, job growth, education and pay in finance and insurance "
+            "jobs, weighted by what you say matters; it does not measure home prices, and its pay figure "
+            "is an average for all such jobs, not a starting salary."
+        )
 
-    st.subheader("The five superpowers")
+    section("POW!", "The five superpowers")
     st.markdown("Each superpower is a nickname for one real measure.")
     st.markdown("""
 | Superpower: real factor (units) | What it measures | Better when | Source | Date |
@@ -237,7 +238,7 @@ def show_methodology():
 | **Paycheck Power:** finance wage (dollars per week) | Average weekly wage, in dollars per week, of private-sector jobs in finance and insurance (industry code NAICS 52) located in the county | Higher | U.S. Bureau of Labor Statistics, Quarterly Census of Employment and Wages (QCEW), industry 52 file | 2025 annual averages (file downloaded December 8, 2026) |
 """)
 
-    st.subheader("How your answers become weights")
+    section("BAM!", "How your answers become weights")
     st.markdown(
         "You set one slider per factor, from 0 to 10. A factor's weight is its slider divided by "
         "the sum of all five sliders, so the weights always add to 100%. If all five sliders are 0, "
@@ -250,7 +251,7 @@ def show_methodology():
               for (column, _, name, _), value in zip(FACTORS, example)]
     st.markdown("**Worked example:**\n\n" + "\n".join(lines).replace("$", "\\$"))
 
-    st.subheader("How the fit score is computed")
+    section("ZAP!", "How the fit score is computed")
     st.markdown(f"""
 1. **Power score (a percentile).** For each superpower, a county's score is the number of ranked counties with the same or a worse value (counting itself), divided by {n:,}, times 100. The best county scores 100 and the worst scores close to 0.
 2. **Direction.** For Budget Shield (rent), a higher value is worse. For Magnetism (moves), Career Rocket (job growth), Brain Power (education) and Paycheck Power (finance pay), a lower value is worse.
@@ -285,7 +286,16 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
     st.markdown(f"**Fit score** = {points} = **{equal_fit[row]:.2f}**, which is **rank {rank:,}** of {n:,}. "
                 "Points are added before rounding.")
 
-    st.subheader("Caveats")
+    section("LOOK!", "Reading your results")
+    st.markdown(f"""
+- **Hero cards** show your top {HEROES} counties, each with its rank, fit score and five power scores. Each bar fills to the power score, and the line under it gives the real value, its unit and its source.
+- **Ranking table** lists your top {TOP_N} with the real values. The power key above it says what each column measures and where it comes from.
+- **Map** shows the same {TOP_N} counties; hover over a dot for all five real values.
+- **Bar chart** splits each of the top {CHART_N} fit scores into the points that came from each superpower.
+- **Comparison** puts any two ranked counties side by side, with real values, power scores and sources.
+""")
+
+    section("UH-OH!", "Caveats")
     left_out = table[~table["GEOID"].isin(ranked["GEOID"])]
     no_rent = int(table["rent_share"].isna().sum())
     no_wage_only = int((table["rent_share"].notna() & table["finance_weekly_wage"].isna()).sum())
@@ -309,6 +319,7 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
         return ", ".join(f"{r.NAME}, {r.USPS}" for r in rows.itertuples())
 
     st.markdown(f"""
+- **Superpower names are playful nicknames.** Each stands for one narrow number. Brain Power, for example, counts adults with some college; it does not say how smart anyone is.
 - **Only {n:,} of {total_counties:,} counties are ranked; {len(left_out):,} are left out.** A county needs all five factors. {no_rent:,} have no rent figure here, and {no_wage_only:,} more have a rent figure but no finance wage.
 - **BLS withholds the finance wage for {len(withheld):,} counties to protect employers.** They include large places such as {"; ".join(places[:-1])}; and {places[-1]}, which therefore cannot be ranked. Another {no_row} counties have no private finance and insurance figure in the BLS file at all.
 - **The wage is for jobs located in the county, not where workers live.**
@@ -323,8 +334,9 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
 - **These are countywide figures.** They say nothing about a particular neighborhood, employer or apartment.
 """)
 
-    st.subheader("Sound and animation")
+    section("BOOM!", "Sound, animation and lettering")
     st.markdown("""
+- **Theme.** The comic-book look and the superpower names were made for this site. The lettering is the Bangers and Comic Neue fonts, loaded from Google Fonts.
 - **"POW!" sound.** Source: made for this site by its own script, `scripts/make_pow_sound.py`, from random noise and tones. License: it contains no recording or sample from anyone else, so no third-party license applies and it is free to use here. It plays only when you press the celebrate button.
 - **Balloons and card animation.** Balloons are built into Streamlit, the free software this site runs on. They appear once when your results first load and again when you press the button. If your device is set to reduce motion, the balloons and card animation are turned off.
 """)
