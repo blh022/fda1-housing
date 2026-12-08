@@ -8,6 +8,9 @@ import streamlit as st
 # relative to this file, so it works wherever the app is started from
 DATA = Path(__file__).parent / "data_clean" / "county_table_education.csv"
 TOP_N = 25
+COORDINATES = Path(__file__).parent / "data_clean" / "county_coordinates.csv"
+# state outlines, fetched by the visitor's browser (vega-datasets us-10m)
+STATES_URL = "https://cdn.jsdelivr.net/npm/vega-datasets@v3.3.1/data/us-10m.json"
 # heading details that .streamlit/config.toml cannot set
 HEADING_STYLE = """
 <style>
@@ -207,6 +210,36 @@ with rank_tab:
 
     ranked["label"] = ranked["NAME"] + ", " + ranked["USPS"]
     names = [name for _, _, name, _ in FACTORS]
+
+    st.subheader("Where they are")
+    coordinates = pd.read_csv(COORDINATES, dtype={"GEOID": str})  # county codes stay text
+    dots = top.merge(coordinates, on="GEOID", how="left", validate="one_to_one")
+    dots["County"] = dots["NAME"] + ", " + dots["USPS"]
+    dots = dots.rename(columns={"rank": "Rank", "fit": "Fit score"}).iloc[::-1]  # best drawn on top
+    states = alt.Chart(alt.topo_feature(STATES_URL, "states")).mark_geoshape(
+        fill="#F1E8D8", stroke="#B9A888", strokeWidth=0.8
+    )
+    circles = alt.Chart(dots[["County", "Rank", "Fit score", "latitude", "longitude"]]).mark_circle(
+        size=160, opacity=1, stroke="#23262B", strokeWidth=0.8
+    ).encode(
+        longitude="longitude:Q",
+        latitude="latitude:Q",
+        color=alt.Color("Fit score:Q", scale=alt.Scale(zero=False, range=["#F6CFA6", "#7A2A0E"]),
+                        legend=alt.Legend(title="Fit score (points out of 100)", orient="bottom",
+                                          format=".1f", gradientLength=260, titleLimit=300)),
+        tooltip=["County", "Rank", alt.Tooltip("Fit score:Q", format=".2f")],
+    )
+    st.altair_chart(
+        (states + circles).project("albersUsa").properties(
+            title=f"Top {TOP_N} counties for you, colored by fit score", height=480
+        ),
+        width="stretch",
+    )
+    st.caption(
+        "Each dot is a county's center point (U.S. Census Bureau gazetteer, 2025). Darker means a higher "
+        f"fit score. The colors span only these {TOP_N} scores, so counties close in score can look "
+        "different. Hover over a dot for details; nearby dots can overlap."
+    )
 
     st.subheader(f"What drives the top {CHART_N}")
     best = top.head(CHART_N)
