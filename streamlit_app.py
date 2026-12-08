@@ -1,4 +1,5 @@
 """Rank U.S. counties on five factors, weighted by what the visitor says matters."""
+import math
 from pathlib import Path
 
 import altair as alt
@@ -12,21 +13,68 @@ SMALL_JOBS = 100  # below this many finance jobs, a county's average wage rests 
 COORDINATES = Path(__file__).parent / "data_clean" / "county_coordinates.csv"
 # state outlines, fetched by the visitor's browser (vega-datasets us-10m)
 STATES_URL = "https://cdn.jsdelivr.net/npm/vega-datasets@v3.3.1/data/us-10m.json"
-# heading details that .streamlit/config.toml cannot set
-HEADING_STYLE = """
+INK = "#141414"
+# a 14-point starburst, used behind the sound-effect words
+STAR = ", ".join(
+    f"{50 + r * math.cos(math.pi * i / 14):.1f}% {50 + r * math.sin(math.pi * i / 14):.1f}%"
+    for i, r in enumerate([50, 38] * 14)
+)
+# the comic-book details that .streamlit/config.toml cannot set
+COMIC_STYLE = """
 <style>
-h1 { border-bottom: 4px double #A8451F; padding-bottom: 0.6rem !important; margin-bottom: 0.9rem !important; }
-h1::before {
-    content: "THE COUNTY FIELD GUIDE"; display: block; color: #A8451F;
-    font-family: "Libre Franklin", sans-serif; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.2em;
+/* halftone dots around a white comic panel */
+[data-testid="stApp"] {
+    background-color: #FFD400;
+    background-image: radial-gradient(#F29F05 25%, transparent 27%);
+    background-size: 16px 16px;
 }
-h3 { border-left: 6px solid #A8451F; padding: 0 0 0 0.7rem !important; margin: 1.4rem 0 0.8rem !important; }
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stMainBlockContainer"] {
+    background: #FFFDF4; border: 4px solid #141414; box-shadow: 10px 10px 0 #141414;
+    width: calc(100% - 3rem); margin: 3.5rem auto 2.5rem; padding: 2rem 2.5rem 3rem !important;
+}
+/* title banner */
+h1 {
+    color: #FFFFFF !important; background-color: #C8102E;
+    background-image: radial-gradient(rgba(0, 0, 0, 0.22) 22%, transparent 24%); background-size: 11px 11px;
+    border: 4px solid #141414; box-shadow: 7px 7px 0 #141414; letter-spacing: 0.04em;
+    text-shadow: 3px 3px 0 #141414; padding: 0.6rem 1.4rem !important; margin-bottom: 1.2rem !important;
+}
+h1::before { content: "SPECIAL ISSUE #1!"; display: block; color: #FFE14D; font-size: 1.4rem; }
+h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !important; }
+[role="tab"] p { font-family: "Bangers", sans-serif; font-size: 1.5rem; letter-spacing: 0.04em; }
+/* speech bubbles: any container whose key starts with "bubble" */
+[class*="st-key-bubble"] {
+    position: relative; background: #FFFFFF; border: 3px solid #141414; border-radius: 26px;
+    padding: 0.9rem 1.4rem; margin-bottom: 0.9rem;
+}
+[class*="st-key-bubble"]::after {
+    content: ""; position: absolute; left: 2.6rem; bottom: -12px; width: 20px; height: 20px; background: #FFFFFF;
+    border-right: 3px solid #141414; border-bottom: 3px solid #141414; transform: rotate(45deg);
+}
+/* sound-effect words */
+.burst, .burst span { display: inline-block; clip-path: polygon(__STAR__); }
+.burst { background: #141414; padding: 4px; transform: rotate(-7deg); margin-top: 1rem; }
+.burst span {
+    background: #FFD400; color: #141414; font-family: "Bangers", sans-serif; font-size: 1.5rem;
+    line-height: 1; letter-spacing: 0.05em; padding: 1.6rem 1.8rem;
+}
+/* captions are faded by default; keep them dark enough to read */
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: #2B2B2B !important; opacity: 1; }
+/* weights, tables and charts drawn as panels */
+[data-testid="stMetric"] {
+    background: #FFE14D; border: 3px solid #141414; box-shadow: 4px 4px 0 #141414;
+    border-radius: 8px; padding: 0.6rem 0.9rem;
+}
+[data-testid="stDataFrame"], [data-testid="stVegaLiteChart"] {
+    outline: 3px solid #141414; outline-offset: 3px; box-shadow: 9px 9px 0 #141414;
+}
 </style>
-"""
+""".replace("__STAR__", STAR)
 CHART_N = 10
-# one color per factor, and a separate pair for the two compared counties
-FACTOR_COLORS = ["#1F63A8", "#C65D2E", "#2F8F6F", "#C9961A", "#6A4FA3"]
-COUNTY_COLORS = ["#8E3B76", "#2E8B57"]
+# one color per factor, and a separate pair for the two compared counties (checked for color blindness)
+FACTOR_COLORS = ["#1257C9", "#D1242F", "#E09B00", "#7B3FB8", "#00856F"]
+COUNTY_COLORS = ["#1257C9", "#D1242F"]
 # how each factor's real value is labeled and written in the comparison
 VALUE_FORMATS = {
     "rent_share": ("Rent (% of income)", "{:.2f}%"),
@@ -59,6 +107,23 @@ def load_counties():
             method="max", ascending=higher_is_better, pct=True
         )
     return ranked, len(table)
+
+
+def inked(chart):
+    """Black, larger lettering for a chart, with room inside its panel."""
+    return (
+        chart.configure_axis(labelColor=INK, titleColor=INK, labelFontSize=14, titleFontSize=15)
+        .configure_legend(labelColor=INK, titleColor=INK, labelFontSize=14, titleFontSize=15)
+        .configure_title(color=INK, font="Bangers", fontSize=22, fontWeight="normal")
+        # Streamlit's chart component needs each side named; a single number crashes it in the browser
+        .properties(padding={"left": 16, "right": 16, "top": 16, "bottom": 16})
+    )
+
+
+def section(word, title):
+    """A section heading with its sound-effect label."""
+    st.html(f'<div class="burst" aria-hidden="true"><span>{word}</span></div>')
+    st.subheader(title)
 
 
 def show_methodology():
@@ -172,17 +237,19 @@ The chart of the top {CHART_N} splits each fit score into weight × percentile s
 
 
 st.set_page_config(page_title="Where Should a Finance Graduate Live?", layout="wide")  # room for all columns
-st.html(HEADING_STYLE)
+st.html(COMIC_STYLE)
 st.title("Where Should a Finance Graduate Live?")
-st.markdown(
-    f"Starting a finance career and free to choose where? This guide ranks {len(load_counties()[0]):,} U.S. "
-    "counties on rent, people moving in, job growth, education and finance pay, based on what "
-    "matters to you."
-)
-st.markdown(
-    "**Start here:** move the five sliders in Step 1. Your ranking, map and charts update as you go. "
-    "To see where the numbers come from, open **How this works**."
-)
+with st.container(key="bubble_intro"):
+    st.markdown(
+        f"Starting a finance career and free to choose where? This guide ranks {len(load_counties()[0]):,} U.S. "
+        "counties on rent, people moving in, job growth, education and finance pay, based on what "
+        "matters to you."
+    )
+with st.container(key="bubble_start"):
+    st.markdown(
+        "**Start here:** move the five sliders in Step 1. Your ranking, map and charts update as you go. "
+        "To see where the numbers come from, open **How this works**."
+    )
 
 rank_tab, how_tab = st.tabs(["Rank counties", "How this works"])
 
@@ -191,7 +258,7 @@ with how_tab:
     show_methodology()
 
 with rank_tab:
-    st.subheader("Step 1: Say what matters to you")
+    section("POW!", "Step 1: Say what matters to you")
     st.write("Set how much each factor matters to you, from 0 (not at all) to 10 (a lot).")
 
     weights = {column: st.slider(label, 0, 10, 5, key=column) for column, label, _, _ in FACTORS}
@@ -212,11 +279,11 @@ with rank_tab:
     ranked["rank"] = ranked["fit"].rank(method="min", ascending=False).astype(int)
     top = ranked.sort_values(["fit", "GEOID"], ascending=[False, True]).head(TOP_N)
 
-    st.subheader(f"Step 2: See your top {TOP_N} counties")
+    section("BAM!", f"Step 2: See your top {TOP_N} counties")
     st.dataframe(
         top[["rank", "NAME", "USPS", "fit"] + [column for column, *_ in FACTORS]],
         hide_index=True,
-        height=35 * (TOP_N + 1) + 3,  # tall enough to show every row
+        height="content",  # tall enough to show every row
         column_config={
             "rank": st.column_config.NumberColumn("Rank"),
             "NAME": "County",
@@ -252,7 +319,7 @@ with rank_tab:
     ranked["label"] = ranked["NAME"] + ", " + ranked["USPS"]
     names = [name for _, _, name, _ in FACTORS]
 
-    st.subheader("Where your top counties are")
+    section("ZOOM!", "Where your top counties are")
     coordinates = pd.read_csv(COORDINATES, dtype={"GEOID": str})  # county codes stay text
     dots = top.merge(coordinates, on="GEOID", how="left", validate="one_to_one")
     dots["County"] = dots["NAME"] + ", " + dots["USPS"]
@@ -261,14 +328,14 @@ with rank_tab:
     shown = [f"{column}_text" for column, *_ in FACTORS]
     dots = dots.rename(columns={"rank": "Rank", "fit": "Fit score"}).iloc[::-1]  # best drawn on top
     states = alt.Chart(alt.topo_feature(STATES_URL, "states")).mark_geoshape(
-        fill="#F1E8D8", stroke="#B9A888", strokeWidth=0.8
+        fill="#FFF3B0", stroke=INK, strokeWidth=0.6
     )
     circles = alt.Chart(dots[["County", "Rank", "Fit score", "latitude", "longitude"] + shown]).mark_circle(
-        size=160, opacity=1, stroke="#23262B", strokeWidth=0.8
+        size=180, opacity=1, stroke=INK, strokeWidth=1.5
     ).encode(
         longitude="longitude:Q",
         latitude="latitude:Q",
-        color=alt.Color("Fit score:Q", scale=alt.Scale(zero=False, range=["#F6CFA6", "#7A2A0E"]),
+        color=alt.Color("Fit score:Q", scale=alt.Scale(zero=False, range=["#B9D2FF", "#08286B"]),
                         legend=alt.Legend(title="Fit score (points out of 100)", orient="bottom",
                                           format=".1f", gradientLength=260, titleLimit=300)),
         tooltip=["County", "Rank", alt.Tooltip("Fit score:Q", format=".2f")]
@@ -277,9 +344,9 @@ with rank_tab:
            for column, *_ in FACTORS],
     )
     st.altair_chart(
-        (states + circles).project("albersUsa").properties(
+        inked((states + circles).project("albersUsa").properties(
             title=f"Top {TOP_N} counties for you, colored by five-factor fit score", height=480
-        ),
+        )),
         width="stretch",
     )
     st.caption(
@@ -288,7 +355,7 @@ with rank_tab:
         "different. Hover over a dot to see all five values; nearby dots can overlap."
     )
 
-    st.subheader(f"Why your top {CHART_N} score high")
+    section("ZAP!", f"Why your top {CHART_N} score high")
     best = top.head(CHART_N)
     best_labels = (best["NAME"] + ", " + best["USPS"]).tolist()
     # points = the factor's share of the total weight x its percentile score, so a bar sums to the fit score
@@ -307,7 +374,7 @@ with rank_tab:
     ])
     county_axis = alt.Y("County:N", sort=best_labels, title="County", axis=alt.Axis(labelLimit=260))
     points_scale = alt.Scale(domain=[0, 105])  # a little room for the total at the end of a bar
-    bars = alt.Chart(parts).mark_bar(size=22, stroke="#FBF7F0", strokeWidth=1).encode(
+    bars = alt.Chart(parts).mark_bar(size=24, stroke=INK, strokeWidth=1.5).encode(
         y=county_axis,
         x=alt.X("Points:Q", stack="zero", scale=points_scale, title="Fit score (points out of 100)"),
         color=alt.Color("Factor:N", scale=alt.Scale(domain=names, range=FACTOR_COLORS),
@@ -316,17 +383,17 @@ with rank_tab:
         tooltip=["County", "Factor", "Real value", alt.Tooltip("Points:Q", format=".2f"),
                  alt.Tooltip("Percentile score:Q", format=".2f"), alt.Tooltip("Fit score:Q", format=".2f")],
     )
-    totals = alt.Chart(parts[parts["order"] == 0]).mark_text(align="left", dx=5, color="gray").encode(
+    totals = alt.Chart(parts[parts["order"] == 0]).mark_text(align="left", dx=5, color=INK, fontSize=14).encode(
         y=county_axis,
         x=alt.X("Fit score:Q", scale=points_scale),
         text=alt.Text("Fit score:Q", format=".1f"),
     )
     st.altair_chart(
-        (bars + totals).properties(title=f"Top {CHART_N} counties: fit score points by factor", height=420),
+        inked((bars + totals).properties(title=f"Top {CHART_N} counties: fit score points by factor", height=440)),
         width="stretch",
     )
 
-    st.subheader("Step 3: Compare any two counties")
+    section("WHAM!", "Step 3: Compare any two counties")
     by_code = ranked.set_index("GEOID")
     codes = ranked.sort_values("label")["GEOID"].tolist()
     picked = []
@@ -356,7 +423,7 @@ with rank_tab:
         rows.append({"Measure": f"{name}: percentile score", a: f"{first[f'{column}_score']:.2f}",
                      b: f"{second[f'{column}_score']:.2f}", "Better": ""})
     st.dataframe(
-        pd.DataFrame(rows), hide_index=True, height=35 * (len(rows) + 1) + 3,
+        pd.DataFrame(rows), hide_index=True, height="content",
         column_config={"Better": st.column_config.TextColumn(width=200)},  # room for a county name
     )
 
@@ -371,18 +438,18 @@ with rank_tab:
         for column, _, name, _ in FACTORS
     ])
     grouped = alt.Chart(scores).encode(
-        x=alt.X("Factor:N", sort=names, title="Factor", axis=alt.Axis(labelAngle=0)),
+        x=alt.X("Factor:N", sort=names, title="Factor", axis=alt.Axis(labelAngle=0, labelLimit=240)),
         xOffset=alt.XOffset("County:N", sort=[a, b]),
         y=alt.Y("Percentile score:Q", scale=alt.Scale(domain=[0, 108]),
                 title="Percentile score (0–100, higher is better)"),
         tooltip=["County", "Factor", alt.Tooltip("Percentile score:Q", format=".2f"), "Real value"],
     )
-    columns_chart = grouped.mark_bar().encode(
+    columns_chart = grouped.mark_bar(stroke=INK, strokeWidth=1.5).encode(
         color=alt.Color("County:N", scale=alt.Scale(domain=[a, b], range=COUNTY_COLORS),
                         legend=alt.Legend(orient="top", title="County", labelLimit=300)),
     )
-    values = grouped.mark_text(dy=-7, color="gray").encode(text=alt.Text("Percentile score:Q", format=".1f"))
+    values = grouped.mark_text(dy=-9, color=INK, fontSize=14).encode(text=alt.Text("Percentile score:Q", format=".1f"))
     st.altair_chart(
-        (columns_chart + values).properties(title=f"Percentile scores: {a} and {b}", height=380),
+        inked((columns_chart + values).properties(title=f"Percentile scores: {a} and {b}", height=400)),
         width="stretch",
     )
