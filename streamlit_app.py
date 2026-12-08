@@ -63,7 +63,7 @@ h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !importan
     line-height: 1; letter-spacing: 0.05em; padding: 1.6rem 1.8rem;
 }
 /* hero cards for the top three counties */
-.heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.6rem;
+.heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 1.6rem;
           padding: 0 8px 10px 0; }
 .hero { background: #FFFFFF; color: #141414; border: 4px solid #141414; box-shadow: 8px 8px 0 #141414;
         border-radius: 10px; overflow: hidden; }
@@ -99,6 +99,14 @@ h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !importan
 #vg-tooltip-element table tr td.key { max-width: 360px !important; }
 /* captions are faded by default; keep them dark enough to read */
 [data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color: #2B2B2B !important; opacity: 1; }
+/* phones: less frame, smaller title */
+@media (max-width: 640px) {
+    [data-testid="stMainBlockContainer"] { width: calc(100% - 1.2rem); padding: 1rem 0.9rem 2rem !important; }
+    h1 { font-size: 2.6rem !important; padding: 0.5rem 0.8rem !important; }
+    h1::before { font-size: 1.1rem; }
+    /* wide text tables scroll inside themselves instead of pushing the page sideways */
+    [data-testid="stMarkdownContainer"] table { display: block; overflow-x: auto; }
+}
 /* weights, tables and charts drawn as panels */
 [data-testid="stMetric"] {
     background: #FFE14D; border: 3px solid #141414; box-shadow: 4px 4px 0 #141414;
