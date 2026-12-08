@@ -1,4 +1,4 @@
-"""Rank U.S. counties on four factors, weighted by what the visitor says matters."""
+"""Rank U.S. counties on five factors, weighted by what the visitor says matters."""
 from pathlib import Path
 
 import altair as alt
@@ -6,8 +6,9 @@ import pandas as pd
 import streamlit as st
 
 # relative to this file, so it works wherever the app is started from
-DATA = Path(__file__).parent / "data_clean" / "county_table_education.csv"
+DATA = Path(__file__).parent / "data_clean" / "county_table_finance_wage.csv"
 TOP_N = 25
+SMALL_JOBS = 100  # below this many finance jobs, a county's average wage rests on few people
 COORDINATES = Path(__file__).parent / "data_clean" / "county_coordinates.csv"
 # state outlines, fetched by the visitor's browser (vega-datasets us-10m)
 STATES_URL = "https://cdn.jsdelivr.net/npm/vega-datasets@v3.3.1/data/us-10m.json"
@@ -24,7 +25,7 @@ h3 { border-left: 6px solid #A8451F; padding: 0 0 0 0.7rem !important; margin: 1
 """
 CHART_N = 10
 # one color per factor, and a separate pair for the two compared counties
-FACTOR_COLORS = ["#1F63A8", "#C65D2E", "#2F8F6F", "#C9961A"]
+FACTOR_COLORS = ["#1F63A8", "#C65D2E", "#2F8F6F", "#C9961A", "#6A4FA3"]
 COUNTY_COLORS = ["#8E3B76", "#2E8B57"]
 # how each factor's real value is labeled and written in the comparison
 VALUE_FORMATS = {
@@ -32,6 +33,7 @@ VALUE_FORMATS = {
     "mig_per_1000": ("Net moves per 1,000 residents", "{:.2f}"),
     "job_outlook": ("Job growth, 2018–2023", "{:.2f}%"),
     "education": ("Adults 25–44 with some college", "{:.2f}%"),
+    "finance_weekly_wage": ("Finance wage ($ per week)", "${:,.0f}"),
 }
 
 # column, slider label, short name, True if a higher value is better
@@ -41,12 +43,14 @@ FACTORS = [
     ("job_outlook", "How much does job growth matter to you?", "Job growth", True),
     ("education", "How much does it matter that young adults there studied past high school?",
      "Education", True),
+    ("finance_weekly_wage", "How much does higher pay in finance and insurance jobs matter to you?",
+     "Finance pay", True),
 ]
 
 
 @st.cache_data
 def load_counties():
-    """Counties with all four factors, each factor also scored 0 to 100."""
+    """Counties with all five factors, each factor also scored 0 to 100."""
     table = pd.read_csv(DATA, dtype={"GEOID": str})  # keeps leading zeros
     ranked = table.dropna(subset=[column for column, *_ in FACTORS]).copy()
     for column, _, _, higher_is_better in FACTORS:
@@ -66,11 +70,12 @@ def show_methodology():
     st.subheader("The question")
     st.markdown(
         "This site helps a finance graduate compare U.S. counties as places to live. It ranks "
-        "counties on rent, people moving in, job growth and education, weighted by what you say "
-        "matters; it does not measure home prices or finance salaries."
+        "counties on rent, people moving in, job growth, education and pay in finance and insurance "
+        "jobs, weighted by what you say matters; it does not measure home prices, and its pay figure "
+        "is an average for all such jobs, not a starting salary."
     )
 
-    st.subheader("The four factors")
+    st.subheader("The five factors")
     st.markdown("""
 | Factor | What it measures | Better when | Source | Date |
 |---|---|---|---|---|
@@ -78,15 +83,16 @@ def show_methodology():
 | People moving in | Net moves from elsewhere in the U.S. (arrivals minus departures) per 1,000 residents: net moves ÷ residents on July 1, 2024 × 1,000. Below zero means more people left than arrived | Higher | U.S. Census Bureau, County Population Estimates, 2024 release (co-est2024-alldata) | Moves: July 1, 2023 to June 30, 2024. Residents: July 1, 2024 (file downloaded November 11, 2026) |
 | Job growth | Percent change in the number of employed residents, comparing annual averages | Higher | USDA Economic Research Service county data file (Unemployment2023.xlsx), which takes employment from the Bureau of Labor Statistics' Local Area Unemployment Statistics | 2018 to 2023, USDA data as of January 31, 2025 (file downloaded December 8, 2026) |
 | Education | Percent of adults ages 25 to 44 with some post-secondary education | Higher | University of Wisconsin Population Health Institute, 2025 County Health Rankings national data (version 4), measure "Some College" | American Community Survey 5-year estimates, 2019 to 2023 (file downloaded December 8, 2026) |
+| Finance pay | Average weekly wage, in dollars per week, of private-sector jobs in finance and insurance (industry code NAICS 52) located in the county | Higher | U.S. Bureau of Labor Statistics, Quarterly Census of Employment and Wages (QCEW), industry 52 file | 2025 annual averages (file downloaded December 8, 2026) |
 """)
 
     st.subheader("How your answers become weights")
     st.markdown(
         "You set one slider per factor, from 0 to 10. A factor's weight is its slider divided by "
-        "the sum of all four sliders, so the weights always add to 100%. If all four sliders are 0, "
+        "the sum of all five sliders, so the weights always add to 100%. If all five sliders are 0, "
         "there is nothing to weigh and the ranking tab shows a message instead."
     )
-    example = [10, 3, 7, 1]
+    example = [10, 3, 7, 1, 4]
     lines = ["| Factor | Slider | Weight |", "|---|---|---|"]
     lines += [f"| {name} | {value} | {value} ÷ {sum(example)} = {100 * value / sum(example):.1f}% |"
               for (_, _, name, _), value in zip(FACTORS, example)]
@@ -95,8 +101,8 @@ def show_methodology():
     st.subheader("How the fit score is computed")
     st.markdown(f"""
 1. **Percentile score.** For each factor, a county's score is the number of ranked counties with the same or a worse value (counting itself), divided by {n:,}, times 100. The best county scores 100 and the worst scores close to 0.
-2. **Direction.** For rent, a higher value is worse. For people moving in, job growth and education, a lower value is worse.
-3. **Fit score.** The weighted average of the four percentile scores: each score times its weight, added together.
+2. **Direction.** For rent, a higher value is worse. For people moving in, job growth, education and finance pay, a lower value is worse.
+3. **Fit score.** The weighted average of the five percentile scores: each score times its weight, added together.
 4. **Rank.** Rank 1 is the highest fit score, and counties with equal fit scores share a rank. The table shows the top {TOP_N}.
 
 The chart of the top {CHART_N} splits each fit score into weight × percentile score. In the comparison, "Better" is decided by the real value and the factor's direction.
@@ -108,24 +114,37 @@ The chart of the top {CHART_N} splits each fit score into weight × percentile s
     row = ranked.index[ranked["GEOID"] == "05007"][0]
     county = ranked.loc[row]
     share = 1 / len(FACTORS)
-    lines = ["| Factor | Benton's value | Same or worse | Percentile score | Points (score × 25%) |",
+    lines = [f"| Factor | Benton's value | Same or worse | Percentile score | Points (score × {share:.0%}) |",
              "|---|---|---|---|---|"]
     for column, _, name, higher_is_better in FACTORS:
         value_label, value_format = VALUE_FORMATS[column]
         same_or_worse = int((ranked[column] <= county[column]).sum() if higher_is_better
                             else (ranked[column] >= county[column]).sum())
         score = county[f"{column}_score"]
-        lines.append(f"| {name} | {value_label}: {value_format.format(county[column])} | {same_or_worse:,} "
+        # a pair of dollar signs would be read as a formula, so each one is escaped
+        real = f"{value_label}: {value_format.format(county[column])}".replace("$", "\\$")
+        lines.append(f"| {name} | {real} | {same_or_worse:,} "
                      f"| {same_or_worse:,} ÷ {n:,} × 100 = {score:.2f} | {share * score:.3f} |")
     points = " + ".join(f"{share * county[c]:.3f}" for c in score_columns)
     rank = int((equal_fit > equal_fit[row]).sum()) + 1
-    st.markdown("**Worked example: Benton County, AR, with equal weights (25% each)**\n\n" + "\n".join(lines))
+    st.markdown(f"**Worked example: Benton County, AR, with equal weights ({share:.0%} each)**\n\n"
+                + "\n".join(lines))
     st.markdown(f"**Fit score** = {points} = **{equal_fit[row]:.2f}**, which is **rank {rank:,}** of {n:,}. "
                 "Points are added before rounding.")
 
     st.subheader("Caveats")
     left_out = table[~table["GEOID"].isin(ranked["GEOID"])]
     no_rent = int(table["rent_share"].isna().sum())
+    no_wage_only = int((table["rent_share"].notna() & table["finance_weekly_wage"].isna()).sum())
+    state_names = {"CT": "Connecticut", "DC": "the District of Columbia", "PR": "Puerto Rico"}
+    unranked = [state_names.get(code, code) for code in sorted(set(table["USPS"]) - set(ranked["USPS"]))]
+    withheld = table[table["qcew_disclosure_code"] == "N"]  # BLS's code for a withheld value
+    no_row = int(table["qcew_weekly_wage_raw"].isna().sum())
+    # the biggest places that only the withheld wage keeps out of the ranking
+    others = [column for column, *_ in FACTORS if column != "finance_weekly_wage"]
+    biggest = withheld.dropna(subset=others).nlargest(3, "POPESTIMATE2024")
+    places = [f"{r.NAME}, {r.USPS}" for r in biggest.itertuples()]
+    small = int((ranked["qcew_finance_employment"] < SMALL_JOBS).sum())
     puerto_rico = table[table["USPS"] == "PR"]
     no_job = table[table["job_outlook"].isna()]
     connecticut = no_job[no_job["USPS"] == "CT"]
@@ -137,8 +156,12 @@ The chart of the top {CHART_N} splits each fit score into weight × percentile s
         return ", ".join(f"{r.NAME}, {r.USPS}" for r in rows.itertuples())
 
     st.markdown(f"""
-- **Only {n:,} of {total_counties:,} counties are ranked.** A county needs all four factors. Rent is the limit: {no_rent:,} counties have no rent figure here, and the {len(left_out):,} left out are left out for that reason. Every county with a rent figure has the other three factors.
-- **No county in Connecticut or Puerto Rico is ranked.** Zillow does publish rent for Connecticut's old counties, but their codes do not match the planning regions used here.
+- **Only {n:,} of {total_counties:,} counties are ranked; {len(left_out):,} are left out.** A county needs all five factors. {no_rent:,} have no rent figure here, and {no_wage_only:,} more have a rent figure but no finance wage.
+- **BLS withholds the finance wage for {len(withheld):,} counties to protect employers.** They include large places such as {"; ".join(places[:-1])}; and {places[-1]}, which therefore cannot be ranked. Another {no_row} counties have no private finance and insurance figure in the BLS file at all.
+- **The wage is for jobs located in the county, not where workers live.**
+- **The wage is an average across all private finance and insurance jobs, not a starting salary, and it is not adjusted for cost of living.**
+- **{small} ranked counties have fewer than {SMALL_JOBS} finance jobs,** so their wage is based on a small number of jobs.
+- **No county in {", ".join(unranked[:-1])} or {unranked[-1]} is ranked.** Zillow does publish rent for Connecticut's old counties, but their codes do not match the planning regions used here.
 - **Puerto Rico:** {int(puerto_rico["mig_per_1000"].isna().sum())} of its {len(puerto_rico)} municipios have no population data (so no moves figure), and {int(puerto_rico["education"].isna().sum())} have no education value.
 - **Job growth is missing for {len(no_job)} counties:** {len(connecticut)} Connecticut planning regions, {len(alaska)} Alaska areas ({", ".join(alaska["NAME"])}) and {listed(other_job)}.
 - **Education is also missing for {listed(no_education)}.**
@@ -153,10 +176,11 @@ st.html(HEADING_STYLE)
 st.title("Where Should a Finance Graduate Live?")
 st.markdown(
     f"Starting a finance career and free to choose where? This guide ranks {len(load_counties()[0]):,} U.S. "
-    "counties on rent, people moving in, job growth and education, based on what matters to you."
+    "counties on rent, people moving in, job growth, education and finance pay, based on what "
+    "matters to you."
 )
 st.markdown(
-    "**Start here:** move the four sliders in Step 1. Your ranking, map and charts update as you go. "
+    "**Start here:** move the five sliders in Step 1. Your ranking, map and charts update as you go. "
     "To see where the numbers come from, open **How this works**."
 )
 
@@ -190,7 +214,7 @@ with rank_tab:
 
     st.subheader(f"Step 2: See your top {TOP_N} counties")
     st.dataframe(
-        top[["rank", "NAME", "USPS", "fit", "rent_share", "mig_per_1000", "job_outlook", "education"]],
+        top[["rank", "NAME", "USPS", "fit"] + [column for column, *_ in FACTORS]],
         hide_index=True,
         height=35 * (TOP_N + 1) + 3,  # tall enough to show every row
         column_config={
@@ -199,23 +223,30 @@ with rank_tab:
             "USPS": "State",
             "fit": st.column_config.NumberColumn("Fit score (0–100)", format="%.1f"),
             "rent_share": st.column_config.NumberColumn("Rent (% of income)", format="%.1f%%"),
-            "mig_per_1000": st.column_config.NumberColumn("Net moves per 1,000 residents", format="%.1f"),
+            # short headings so every column fits; hovering a heading gives the full meaning
+            "mig_per_1000": st.column_config.NumberColumn(
+                "Net moves per 1,000", format="%.1f", help="Net moves from elsewhere in the U.S. per 1,000 residents"),
             "job_outlook": st.column_config.NumberColumn("Job growth, 2018–2023", format="%.1f%%"),
-            "education": st.column_config.NumberColumn("Adults 25–44 with some college", format="%.1f%%"),
+            "education": st.column_config.NumberColumn(
+                "Some college, 25–44", format="%.1f%%", help="Percent of adults ages 25–44 with some college"),
+            "finance_weekly_wage": st.column_config.NumberColumn(
+                "Finance wage ($/week)", format="localized",
+                help="Average weekly wage in finance and insurance, in dollars per week"),
         },
     )
 
     st.caption(
-        f"{len(ranked):,} of {all_counties:,} counties are ranked: those with a value for all four "
+        f"{len(ranked):,} of {all_counties:,} counties are ranked: those with a value for all five "
         "factors. Each factor is scored against the other ranked counties, and the fit score is the "
-        "weighted average of the four scores."
+        "weighted average of the five scores."
     )
     st.caption(
         "Rent: a year of Zillow's typical rent (September 2026) as a share of the county's median "
         "household income (2022), not of a finance salary. Moves: net moves from elsewhere in the U.S. "
         "in the year to mid-2024 (Census Bureau). Job growth: change in employed residents (USDA "
         "Economic Research Service). Education: County Health Rankings 2025, University of Wisconsin "
-        "Population Health Institute."
+        "Population Health Institute. Finance wage: average weekly pay of private-sector finance and "
+        "insurance jobs located in the county, 2025 (Bureau of Labor Statistics); not a starting salary."
     )
 
     ranked["label"] = ranked["NAME"] + ", " + ranked["USPS"]
@@ -225,11 +256,14 @@ with rank_tab:
     coordinates = pd.read_csv(COORDINATES, dtype={"GEOID": str})  # county codes stay text
     dots = top.merge(coordinates, on="GEOID", how="left", validate="one_to_one")
     dots["County"] = dots["NAME"] + ", " + dots["USPS"]
+    for column, *_ in FACTORS:  # each real value written out with its unit, for the hover box
+        dots[f"{column}_text"] = dots[column].map(VALUE_FORMATS[column][1].format)
+    shown = [f"{column}_text" for column, *_ in FACTORS]
     dots = dots.rename(columns={"rank": "Rank", "fit": "Fit score"}).iloc[::-1]  # best drawn on top
     states = alt.Chart(alt.topo_feature(STATES_URL, "states")).mark_geoshape(
         fill="#F1E8D8", stroke="#B9A888", strokeWidth=0.8
     )
-    circles = alt.Chart(dots[["County", "Rank", "Fit score", "latitude", "longitude"]]).mark_circle(
+    circles = alt.Chart(dots[["County", "Rank", "Fit score", "latitude", "longitude"] + shown]).mark_circle(
         size=160, opacity=1, stroke="#23262B", strokeWidth=0.8
     ).encode(
         longitude="longitude:Q",
@@ -237,18 +271,21 @@ with rank_tab:
         color=alt.Color("Fit score:Q", scale=alt.Scale(zero=False, range=["#F6CFA6", "#7A2A0E"]),
                         legend=alt.Legend(title="Fit score (points out of 100)", orient="bottom",
                                           format=".1f", gradientLength=260, titleLimit=300)),
-        tooltip=["County", "Rank", alt.Tooltip("Fit score:Q", format=".2f")],
+        tooltip=["County", "Rank", alt.Tooltip("Fit score:Q", format=".2f")]
+        + [alt.Tooltip(f"{column}_text:N",  # the hover box cuts off long names
+                       title="Some college, 25–44" if column == "education" else VALUE_FORMATS[column][0])
+           for column, *_ in FACTORS],
     )
     st.altair_chart(
         (states + circles).project("albersUsa").properties(
-            title=f"Top {TOP_N} counties for you, colored by fit score", height=480
+            title=f"Top {TOP_N} counties for you, colored by five-factor fit score", height=480
         ),
         width="stretch",
     )
     st.caption(
         "Each dot is a county's center point (U.S. Census Bureau gazetteer, 2025). Darker means a higher "
         f"fit score. The colors span only these {TOP_N} scores, so counties close in score can look "
-        "different. Hover over a dot for details; nearby dots can overlap."
+        "different. Hover over a dot to see all five values; nearby dots can overlap."
     )
 
     st.subheader(f"Why your top {CHART_N} score high")
@@ -262,6 +299,7 @@ with rank_tab:
             "order": order,
             "Points": weights[column] / total * county[f"{column}_score"],
             "Percentile score": county[f"{column}_score"],
+            "Real value": f"{VALUE_FORMATS[column][0]}: {VALUE_FORMATS[column][1].format(county[column])}",
             "Fit score": county["fit"],
         }
         for label, (_, county) in zip(best_labels, best.iterrows())
@@ -275,7 +313,7 @@ with rank_tab:
         color=alt.Color("Factor:N", scale=alt.Scale(domain=names, range=FACTOR_COLORS),
                         legend=alt.Legend(orient="top", title="Points from")),
         order=alt.Order("order:Q"),
-        tooltip=["County", "Factor", alt.Tooltip("Points:Q", format=".2f"),
+        tooltip=["County", "Factor", "Real value", alt.Tooltip("Points:Q", format=".2f"),
                  alt.Tooltip("Percentile score:Q", format=".2f"), alt.Tooltip("Fit score:Q", format=".2f")],
     )
     totals = alt.Chart(parts[parts["order"] == 0]).mark_text(align="left", dx=5, color="gray").encode(
