@@ -1,4 +1,5 @@
 """County Heroes: rank U.S. counties on five factors, weighted by what the visitor says matters."""
+import html
 import json
 import math
 from pathlib import Path
@@ -60,6 +61,30 @@ h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !importan
     background: #FFD400; color: #141414; font-family: "Bangers", sans-serif; font-size: 1.5rem;
     line-height: 1; letter-spacing: 0.05em; padding: 1.6rem 1.8rem;
 }
+/* hero cards for the top three counties */
+.heroes { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 1.6rem;
+          padding: 0 8px 10px 0; }
+.hero { background: #FFFFFF; color: #141414; border: 4px solid #141414; box-shadow: 8px 8px 0 #141414;
+        border-radius: 10px; overflow: hidden; }
+.hero-top {
+    background-color: #C8102E; color: #FFFFFF; border-bottom: 4px solid #141414; padding: 0.7rem 0.9rem;
+    background-image: radial-gradient(rgba(0, 0, 0, 0.22) 22%, transparent 24%); background-size: 10px 10px;
+    display: flex; gap: 0.7rem; align-items: center; min-height: 5.2rem;
+}
+.hero-rank {
+    background: #FFD400; color: #141414; border: 3px solid #141414; border-radius: 50%; min-width: 3rem;
+    height: 3rem; display: flex; align-items: center; justify-content: center;
+    font-family: "Bangers", sans-serif; font-size: 1.5rem;
+}
+.hero-name { font-family: "Bangers", sans-serif; font-size: 1.7rem; line-height: 1.1; letter-spacing: 0.04em;
+             text-shadow: 2px 2px 0 #141414; }
+.hero-fit { background: #FFE14D; border-bottom: 3px solid #141414; padding: 0.3rem 0.9rem; font-weight: 700; }
+.hero-fit b { font-family: "Bangers", sans-serif; font-weight: 400; font-size: 2rem; margin-right: 0.4rem; }
+.power { padding: 0.5rem 0.9rem 0.1rem; }
+.power-line { display: flex; justify-content: space-between; font-weight: 700; }
+.power-bar { height: 12px; border: 2px solid #141414; border-radius: 6px; background: #FFFFFF; overflow: hidden; }
+.power-bar i { display: block; height: 100%; }
+.power-real { font-size: 0.85rem; line-height: 1.3; padding: 0.15rem 0 0.2rem; }
 /* map and chart hover boxes: do not cut off the factor names */
 #vg-tooltip-element table tr td.key { max-width: 360px !important; }
 /* captions are faded by default; keep them dark enough to read */
@@ -75,6 +100,7 @@ h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !importan
 </style>
 """.replace("__STAR__", STAR)
 CHART_N = 10
+HEROES = 3  # counties shown as hero cards
 # one color per factor, and a separate pair for the two compared counties (checked for color blindness)
 FACTOR_COLORS = ["#1257C9", "#D1242F", "#E09B00", "#7B3FB8", "#00856F"]
 COUNTY_COLORS = ["#1257C9", "#D1242F"]
@@ -143,6 +169,28 @@ def section(word, title):
     """A section heading with its sound-effect label."""
     st.html(f'<div class="burst" aria-hidden="true"><span>{word}</span></div>')
     st.subheader(title)
+
+
+def hero_cards(counties):
+    """One card per county: rank, fit score and the five power scores with the real values behind them."""
+    cards = []
+    for _, county in counties.iterrows():
+        powers = []
+        for (column, _, name, _), color in zip(FACTORS, FACTOR_COLORS):
+            value_label, value_format = VALUE_FORMATS[column]
+            score = county[f"{column}_score"]
+            powers.append(
+                f'<div class="power"><div class="power-line"><span>{name}</span><span>{score:.1f}</span></div>'
+                f'<div class="power-bar"><i style="width: {score:.1f}%; background: {color}"></i></div>'
+                f'<div class="power-real">{value_label}: {value_format.format(county[column])}'
+                f' · {PLAIN[column][2]}</div></div>'
+            )
+        cards.append(
+            f'<div class="hero"><div class="hero-top"><span class="hero-rank">#{county["rank"]}</span>'
+            f'<span class="hero-name">{html.escape(county["NAME"] + ", " + county["USPS"])}</span></div>'
+            f'<div class="hero-fit"><b>{county["fit"]:.1f}</b>fit score (0–100)</div>{"".join(powers)}</div>'
+        )
+    return f'<div class="heroes">{"".join(cards)}</div>'
 
 
 def power_key():
@@ -317,6 +365,12 @@ with rank_tab:
     top = ranked.sort_values(["fit", "GEOID"], ascending=[False, True]).head(TOP_N)
 
     section("BAM!", f"Step 2: See your top {TOP_N} counties")
+    st.markdown(f"**Your top {HEROES} heroes**")
+    st.html(hero_cards(top.head(HEROES)))
+    st.caption(
+        f"A power score (0–100) is the percent of the {len(ranked):,} ranked counties that are the same or "
+        "worse on that factor. Higher is always better, so cheaper rent scores higher."
+    )
     st.markdown("**Power key:** what each column in the table measures, and where it comes from.")
     st.markdown(power_key())
     st.dataframe(
