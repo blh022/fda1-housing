@@ -14,7 +14,7 @@ STATES_URL = "https://cdn.jsdelivr.net/npm/vega-datasets@v3.3.1/data/us-10m.json
 # heading details that .streamlit/config.toml cannot set
 HEADING_STYLE = """
 <style>
-h1 { border-bottom: 4px double #A8451F; padding-bottom: 0.6rem !important; }
+h1 { border-bottom: 4px double #A8451F; padding-bottom: 0.6rem !important; margin-bottom: 0.9rem !important; }
 h1::before {
     content: "THE COUNTY FIELD GUIDE"; display: block; color: #A8451F;
     font-family: "Libre Franklin", sans-serif; font-size: 0.8rem; font-weight: 700; letter-spacing: 0.2em;
@@ -151,6 +151,15 @@ The chart of the top {CHART_N} splits each fit score into weight × percentile s
 st.set_page_config(page_title="Where Should a Finance Graduate Live?", layout="wide")  # room for all columns
 st.html(HEADING_STYLE)
 st.title("Where Should a Finance Graduate Live?")
+st.markdown(
+    f"Starting a finance career and free to choose where? This guide ranks {len(load_counties()[0]):,} U.S. "
+    "counties on rent, people moving in, job growth and education, based on what matters to you."
+)
+st.markdown(
+    "**Start here:** move the four sliders in Step 1. Your ranking, map and charts update as you go. "
+    "To see where the numbers come from, open **How this works**."
+)
+
 rank_tab, how_tab = st.tabs(["Rank counties", "How this works"])
 
 # filled first: the ranking tab can end the script early (all sliders at 0)
@@ -158,6 +167,7 @@ with how_tab:
     show_methodology()
 
 with rank_tab:
+    st.subheader("Step 1: Say what matters to you")
     st.write("Set how much each factor matters to you, from 0 (not at all) to 10 (a lot).")
 
     weights = {column: st.slider(label, 0, 10, 5, key=column) for column, label, _, _ in FACTORS}
@@ -178,7 +188,7 @@ with rank_tab:
     ranked["rank"] = ranked["fit"].rank(method="min", ascending=False).astype(int)
     top = ranked.sort_values(["fit", "GEOID"], ascending=[False, True]).head(TOP_N)
 
-    st.subheader(f"Top {TOP_N} counties for you")
+    st.subheader(f"Step 2: See your top {TOP_N} counties")
     st.dataframe(
         top[["rank", "NAME", "USPS", "fit", "rent_share", "mig_per_1000", "job_outlook", "education"]],
         hide_index=True,
@@ -211,7 +221,7 @@ with rank_tab:
     ranked["label"] = ranked["NAME"] + ", " + ranked["USPS"]
     names = [name for _, _, name, _ in FACTORS]
 
-    st.subheader("Where they are")
+    st.subheader("Where your top counties are")
     coordinates = pd.read_csv(COORDINATES, dtype={"GEOID": str})  # county codes stay text
     dots = top.merge(coordinates, on="GEOID", how="left", validate="one_to_one")
     dots["County"] = dots["NAME"] + ", " + dots["USPS"]
@@ -241,7 +251,7 @@ with rank_tab:
         "different. Hover over a dot for details; nearby dots can overlap."
     )
 
-    st.subheader(f"What drives the top {CHART_N}")
+    st.subheader(f"Why your top {CHART_N} score high")
     best = top.head(CHART_N)
     best_labels = (best["NAME"] + ", " + best["USPS"]).tolist()
     # points = the factor's share of the total weight x its percentile score, so a bar sums to the fit score
@@ -278,7 +288,7 @@ with rank_tab:
         width="stretch",
     )
 
-    st.subheader("Compare two counties")
+    st.subheader("Step 3: Compare any two counties")
     by_code = ranked.set_index("GEOID")
     codes = ranked.sort_values("label")["GEOID"].tolist()
     picked = []
