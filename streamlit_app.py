@@ -19,7 +19,8 @@ STATES_URL = "https://cdn.jsdelivr.net/npm/vega-datasets@v3.3.1/data/us-10m.json
 # If they did not, the page hides the map and shows the note (see "no-outlines" in the styles below).
 OUTLINE_CHECK = """
 <div class="outline-note" role="status"><b>Map unavailable.</b> The state outlines did not load, so the map
-cannot be drawn right now. Your counties are listed in the table above. Reload the page to try again.</div>
+cannot be drawn right now. Your counties are listed in the table on the Your Heroes tab. Reload the page
+to try again.</div>
 <script>
 (async () => {
     const giveUp = new AbortController();
@@ -35,7 +36,7 @@ cannot be drawn right now. Your counties are listed in the table above. Reload t
 </script>
 """.replace("__URL__", json.dumps(STATES_URL))
 INK = "#141414"
-# a 14-point starburst, used behind the sound-effect words
+# a 14-point starburst, used behind the comic-book words
 STAR = ", ".join(
     f"{50 + r * math.cos(math.pi * i / 14):.1f}% {50 + r * math.sin(math.pi * i / 14):.1f}%"
     for i, r in enumerate([50, 38] * 14)
@@ -127,6 +128,8 @@ html.no-outlines .st-key-county_map { display: none; }
     [data-testid="stMainBlockContainer"] { width: calc(100% - 1.2rem); padding: 1rem 0.9rem 2rem !important; }
     h1 { font-size: 2.6rem !important; padding: 0.5rem 0.8rem !important; }
     h1::before { font-size: 1.1rem; }
+    /* all five tabs stay in sight, on two rows, instead of hiding behind a scroll arrow */
+    [data-testid="stTabs"] [role="tablist"] { flex-wrap: wrap; height: auto; overflow: visible; row-gap: 0.3rem; }
     /* wide text tables scroll inside themselves instead of pushing the page sideways */
     [data-testid="stMarkdownContainer"] table { display: block; overflow-x: auto; }
 }
@@ -195,12 +198,17 @@ def load_counties():
     return ranked, len(table)
 
 
+def on_phone(narrow, wide):
+    """A chart setting that the visitor's browser picks by its window width."""
+    return alt.ExprRef(expr=f"windowSize()[0] <= 640 ? {narrow} : {wide}")
+
+
 def inked(chart):
     """Black, larger lettering for a chart, with room inside its panel."""
     return (
         chart.configure_axis(labelColor=INK, titleColor=INK, labelFontSize=14, titleFontSize=15)
         .configure_legend(labelColor=INK, titleColor=INK, labelFontSize=14, titleFontSize=15)
-        .configure_title(color=INK, font="Bangers", fontSize=22, fontWeight="normal")
+        .configure_title(color=INK, font="Bangers", fontSize=on_phone(18, 22), fontWeight="normal")
         # Streamlit's chart component needs each side named; a single number crashes it in the browser
         .properties(padding={"left": 16, "right": 16, "top": 16, "bottom": 16})
     )
@@ -320,7 +328,7 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
     section("LOOK!", "Reading your results")
     st.markdown(f"""
 - **Hero cards** show your top {HEROES} counties, each with its rank, fit score and five power scores. Each bar fills to the power score, and the line under it gives the real value, its unit and its source.
-- **Ranking table** lists your top {TOP_N} with the real values. The power key above it says what each column measures and where it comes from.
+- **Ranking table** lists your top {TOP_N} with the real values. The power key under it, which opens with a click, says what each column measures and where it comes from.
 - **Map** shows the same {TOP_N} counties; hover over a dot for all five real values.
 - **Bar chart** splits each of the top {CHART_N} fit scores into the points that came from each superpower.
 - **Comparison** puts any two ranked counties side by side, with real values, power scores and sources.
@@ -382,27 +390,32 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
 
 st.set_page_config(page_title="County Heroes", layout="wide")  # room for all columns
 st.html(COMIC_STYLE)
-st.title("County Heroes")
-with st.container(key="bubble_intro"):
-    st.markdown(
-        "**Where should a finance graduate live?** Starting a finance career and free to choose where? "
-        f"This guide ranks {len(load_counties()[0]):,} U.S. counties on five superpowers: Budget Shield "
-        "(rent), Magnetism (people moving in), Career Rocket (job growth), Brain Power (education) and "
-        "Paycheck Power (finance pay), based on what matters to you."
-    )
-with st.container(key="bubble_start"):
-    st.markdown(
-        "**Start here:** move the five sliders in Step 1. Your ranking, map and charts update as you go. "
-        "To see where the numbers come from, open **How this works**."
-    )
 
-rank_tab, how_tab = st.tabs(["Rank counties", "How this works"])
+heroes_tab, map_tab, compare_tab, charts_tab, how_tab = st.tabs(
+    ["Your Heroes", "Map", "Compare", "Charts", "How this works"]
+)
 
-# filled first: the ranking tab can end the script early (all sliders at 0)
+# filled first: the script can end early (all sliders at 0)
 with how_tab:
     show_methodology()
 
-with rank_tab:
+# the sliders live here; every other tab is built from the same values in the same run
+with heroes_tab:
+    st.title("County Heroes")
+    with st.container(key="bubble_intro"):
+        st.markdown(
+            "**Where should a finance graduate live?** Starting a finance career and free to choose where? "
+            f"This guide ranks {len(load_counties()[0]):,} U.S. counties on five superpowers: Budget Shield "
+            "(rent), Magnetism (people moving in), Career Rocket (job growth), Brain Power (education) and "
+            "Paycheck Power (finance pay), based on what matters to you."
+        )
+    with st.container(key="bubble_start"):
+        st.markdown(
+            "**Start here:** move the five sliders in Step 1. Your ranking updates below, and the **Map**, "
+            "**Compare** and **Charts** tabs follow along. To see where the numbers come from, open "
+            "**How this works**."
+        )
+
     section("POW!", "Step 1: Say what matters to you")
     st.write("Set how much each factor matters to you, from 0 (not at all) to 10 (a lot).")
 
@@ -417,6 +430,8 @@ with rank_tab:
 
     if total == 0:
         st.info("Move at least one slider above 0 to see a ranking.")
+        for tab, what in ((map_tab, "the map"), (compare_tab, "a comparison"), (charts_tab, "the chart")):
+            tab.info(f"All five sliders are at 0. Move at least one above 0 on the Your Heroes tab to see {what}.")
         st.stop()
 
     st.subheader("Your weights")
@@ -441,8 +456,6 @@ with rank_tab:
     if "celebrated" not in st.session_state:
         st.session_state["celebrated"] = True
         st.balloons()
-    st.markdown("**Power key:** what each column in the table measures, and where it comes from.")
-    st.markdown(power_key())
     st.dataframe(
         top[["rank", "NAME", "USPS", "fit"] + [column for column, *_ in FACTORS]],
         hide_index=True,
@@ -464,23 +477,26 @@ with rank_tab:
         },
     )
 
+    with st.expander("Power key: what each column means and where it comes from"):
+        st.markdown(power_key())
+        st.caption(
+            "Rent: a year of Zillow's typical rent (September 2026) as a share of the county's median "
+            "household income (2022), not of a finance salary. Moves: net moves from elsewhere in the U.S. "
+            "in the year to mid-2024 (Census Bureau). Job growth: change in employed residents (USDA "
+            "Economic Research Service). Education: County Health Rankings 2025, University of Wisconsin "
+            "Population Health Institute. Finance wage: average weekly pay of private-sector finance and "
+            "insurance jobs located in the county, 2025 (Bureau of Labor Statistics); not a starting salary."
+        )
     st.caption(
         f"{len(ranked):,} of {all_counties:,} counties are ranked: those with a value for all five "
         "factors. Each factor is scored against the other ranked counties, and the fit score is the "
         "weighted average of the five scores."
     )
-    st.caption(
-        "Rent: a year of Zillow's typical rent (September 2026) as a share of the county's median "
-        "household income (2022), not of a finance salary. Moves: net moves from elsewhere in the U.S. "
-        "in the year to mid-2024 (Census Bureau). Job growth: change in employed residents (USDA "
-        "Economic Research Service). Education: County Health Rankings 2025, University of Wisconsin "
-        "Population Health Institute. Finance wage: average weekly pay of private-sector finance and "
-        "insurance jobs located in the county, 2025 (Bureau of Labor Statistics); not a starting salary."
-    )
 
     ranked["label"] = ranked["NAME"] + ", " + ranked["USPS"]
     names = [name for _, _, name, _ in FACTORS]
 
+with map_tab:
     section("ZOOM!", "Where your top counties are")
     coordinates = pd.read_csv(COORDINATES, dtype={"GEOID": str})  # county codes stay text
     dots = top.merge(coordinates, on="GEOID", how="left", validate="one_to_one")
@@ -508,7 +524,7 @@ with rank_tab:
     with st.container(key="county_map"):
         st.altair_chart(
             inked((states + circles).project("albersUsa").properties(
-                title=f"Top {TOP_N} counties for you, colored by five-factor fit score", height=480
+                title=[f"Top {TOP_N} counties for you,", "colored by five-factor fit score"], height=480
             )),
             width="stretch",
         )
@@ -518,6 +534,7 @@ with rank_tab:
             "different. Hover over a dot to see all five values; nearby dots can overlap."
         )
 
+with charts_tab:
     section("ZAP!", f"Why your top {CHART_N} score high")
     best = top.head(CHART_N)
     best_labels = (best["NAME"] + ", " + best["USPS"]).tolist()
@@ -535,18 +552,24 @@ with rank_tab:
         for label, (_, county) in zip(best_labels, best.iterrows())
         for order, (column, _, name, _) in enumerate(FACTORS)
     ])
-    county_axis = alt.Y("County:N", sort=best_labels, title="County",
-                        axis=alt.Axis(labelLimit=260, labelOverlap=False))  # name every bar
+    # name every bar; a phone drops the word "County" (the axis title says it) to leave room for the bars
+    county_axis = alt.Y("County:N", sort=best_labels, title="County", axis=alt.Axis(
+        labelOverlap=False, labelLimit=on_phone(105, 260), labelFontSize=on_phone(12, 14),
+        labelExpr="windowSize()[0] <= 640 ? replace(datum.label, ' County,', ',') : datum.label"))
     points_scale = alt.Scale(domain=[0, 105])  # a little room for the total at the end of a bar
+    # on a phone each legend entry takes three short lines, so the bars keep their room
+    one_line = json.dumps({name: f"{name}: {PLAIN[c][1]} ({PLAIN[c][2]})" for c, _, name, _ in FACTORS})
+    three_lines = json.dumps({name: [f"{name}:", PLAIN[c][1], f"({PLAIN[c][2]})"] for c, _, name, _ in FACTORS})
     bars = alt.Chart(parts).mark_bar(size=24, stroke=INK, strokeWidth=1.5).encode(
         y=county_axis,
-        x=alt.X("Points:Q", stack="zero", scale=points_scale, title="Fit score (points out of 100)"),
+        x=alt.X("Points:Q", stack="zero", scale=points_scale, title=["Fit score", "(points out of 100)"]),
         color=alt.Color("Factor:N", scale=alt.Scale(domain=names, range=FACTOR_COLORS),
                         legend=alt.Legend(
                             orient="bottom", direction="vertical", labelLimit=700, titleLimit=700,
-                            title="Points from (superpower: real factor and unit, source)",
-                            labelExpr=json.dumps({name: f"{name}: {PLAIN[c][1]} ({PLAIN[c][2]})"
-                                                  for c, _, name, _ in FACTORS}) + "[datum.label]")),
+                            title=["Points from (superpower:", "real factor and unit, source)"],
+                            labelFontSize=on_phone(12, 14), titleFontSize=on_phone(12, 15),
+                            labelExpr=f"windowSize()[0] <= 640 ? {three_lines}[datum.label] "
+                                      f": {one_line}[datum.label]")),
         order=alt.Order("order:Q"),
         tooltip=["County", "Factor", "Real value", alt.Tooltip("Points:Q", format=".2f"),
                  alt.Tooltip("Percentile score:Q", format=".2f"), alt.Tooltip("Fit score:Q", format=".2f")],
@@ -557,11 +580,13 @@ with rank_tab:
         text=alt.Text("Fit score:Q", format=".1f"),
     )
     st.altair_chart(
-        inked((bars + totals).properties(title=f"Top {CHART_N} counties: fit score points by superpower",
-                                         height=640)),
+        inked((bars + totals).properties(title=[f"Top {CHART_N} counties:", "fit score points by superpower"],
+                                         height=720)),
         width="stretch",
     )
 
+# last, because picking the same county twice ends the script here
+with compare_tab:
     section("WHAM!", "Step 3: Compare any two counties")
     by_code = ranked.set_index("GEOID")
     codes = ranked.sort_values("label")["GEOID"].tolist()
@@ -611,8 +636,9 @@ with rank_tab:
         for column, _, name, _ in FACTORS
     ])
     grouped = alt.Chart(scores).encode(
-        x=alt.X("Factor:N", sort=names, title="Superpower, real factor and unit, source",
-                axis=alt.Axis(labelAngle=0, labelLimit=240,  # three lines under each pair of bars
+        x=alt.X("Factor:N", sort=names, title=["Superpower, real factor", "and unit, source"],
+                axis=alt.Axis(labelLimit=240, labelOverlap=False,  # three lines under each pair of bars
+                              labelAngle=on_phone(-90, 0), labelFontSize=on_phone(11, 14),  # turned to fit
                               labelExpr=json.dumps({name: [name, PLAIN[c][1], PLAIN[c][2]]
                                                     for c, _, name, _ in FACTORS}) + "[datum.label]")),
         xOffset=alt.XOffset("County:N", sort=[a, b]),
@@ -622,10 +648,11 @@ with rank_tab:
     )
     columns_chart = grouped.mark_bar(stroke=INK, strokeWidth=1.5).encode(
         color=alt.Color("County:N", scale=alt.Scale(domain=[a, b], range=COUNTY_COLORS),
-                        legend=alt.Legend(orient="top", title="County", labelLimit=300)),
+                        legend=alt.Legend(orient="top", title="County", labelLimit=300, direction="vertical")),
     )
-    values = grouped.mark_text(dy=-9, color=INK, fontSize=14).encode(text=alt.Text("Percentile score:Q", format=".1f"))
+    values = grouped.mark_text(dy=-9, color=INK, fontSize=on_phone(10, 14)).encode(
+        text=alt.Text("Percentile score:Q", format=".1f"))
     st.altair_chart(
-        inked((columns_chart + values).properties(title=f"Power scores: {a} and {b}", height=440)),
+        inked((columns_chart + values).properties(title=["Power scores:", f"{a} and", b], height=500)),
         width="stretch",
     )
