@@ -112,7 +112,6 @@ h3 { color: #0B4FBF !important; letter-spacing: 0.04em; padding-top: 0 !importan
 .hero:nth-child(3) { animation-delay: 0.3s; }
 @media (prefers-reduced-motion: reduce) {
     .hero { animation: none; }
-    [data-testid="stBalloons"] { display: none; }
 }
 /* map and chart hover boxes: do not cut off the factor names */
 #vg-tooltip-element table tr td.key { max-width: 360px !important; }
@@ -138,6 +137,9 @@ html.no-outlines .st-key-county_map { display: none; }
     background: #FFE14D; border: 3px solid #141414; box-shadow: 4px 4px 0 #141414;
     border-radius: 8px; padding: 0.6rem 0.9rem;
 }
+/* a weight box shows its whole label, on two lines if it must */
+[data-testid="stMetricLabel"] * { white-space: normal !important; }
+@media (min-width: 641px) { [data-testid="stColumn"] [data-testid="stMetric"] { min-height: 7.2rem; } }
 [data-testid="stDataFrame"], [data-testid="stVegaLiteChart"] {
     outline: 3px solid #141414; outline-offset: 3px; box-shadow: 9px 9px 0 #141414;
 }
@@ -154,7 +156,7 @@ VALUE_FORMATS = {
     "mig_per_1000": ("Net moves per 1,000 residents", "{:.2f}"),
     "job_outlook": ("Job growth 2018–2023 (% change)", "{:.2f}%"),
     "education": ("Adults 25–44 with some college (%)", "{:.2f}%"),
-    "finance_weekly_wage": ("Finance wage ($ per week)", "${:,.0f}"),
+    "finance_weekly_wage": ("Finance wage ($/week)", "${:,.0f}"),
 }
 
 # column, slider question, superpower name, True if a higher value is better
@@ -164,7 +166,7 @@ FACTORS = [
     ("job_outlook", "how much does job growth matter to you?", "Career Rocket", True),
     ("education", "how much does it matter that young adults there studied past high school?",
      "Brain Power", True),
-    ("finance_weekly_wage", "how much does higher pay in finance and insurance jobs matter to you?",
+    ("finance_weekly_wage", "how much do high finance paychecks matter to you?",
      "Paycheck Power", True),
 ]
 # the plain facts shown beside each superpower: nickname, real factor with unit (short), source
@@ -274,7 +276,7 @@ def show_methodology():
 | **Magnetism:** net moves (per 1,000 residents) | Net moves from elsewhere in the U.S. (arrivals minus departures) per 1,000 residents: net moves ÷ residents on July 1, 2024 × 1,000. Below zero means more people left than arrived | Higher | U.S. Census Bureau, County Population Estimates, 2024 release (co-est2024-alldata) | Moves: July 1, 2023 to June 30, 2024. Residents: July 1, 2024 (file downloaded November 11, 2026) |
 | **Career Rocket:** job growth 2018–2023 (% change) | Percent change in the number of employed residents, comparing annual averages | Higher | USDA Economic Research Service county data file (Unemployment2023.xlsx), which takes employment from the Bureau of Labor Statistics' Local Area Unemployment Statistics | 2018 to 2023, USDA data as of January 31, 2025 (file downloaded December 8, 2026) |
 | **Brain Power:** adults 25–44 with some college (%) | Percent of adults ages 25 to 44 with some post-secondary education | Higher | University of Wisconsin Population Health Institute, 2025 County Health Rankings national data (version 4), measure "Some College" | American Community Survey 5-year estimates, 2019 to 2023 (file downloaded December 8, 2026) |
-| **Paycheck Power:** finance wage (dollars per week) | Average weekly wage, in dollars per week, of private-sector jobs in finance and insurance (industry code NAICS 52) located in the county | Higher | U.S. Bureau of Labor Statistics, Quarterly Census of Employment and Wages (QCEW), industry 52 file | 2025 annual averages (file downloaded December 8, 2026) |
+| **Paycheck Power:** finance wage (dollars per week) | Average weekly wage, in dollars per week, of private-sector jobs located in the county in BLS QCEW industry NAICS 52, which covers finance and insurance employers | Higher | U.S. Bureau of Labor Statistics, Quarterly Census of Employment and Wages (QCEW), industry 52 file | 2025 annual averages (file downloaded December 8, 2026) |
 """)
 
     section("BAM!", "How your answers become weights")
@@ -361,6 +363,7 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
 - **Superpower names are playful nicknames.** Each stands for one narrow number. Brain Power, for example, counts adults with some college; it does not say how smart anyone is.
 - **Only {n:,} of {total_counties:,} counties are ranked; {len(left_out):,} are left out.** A county needs all five factors. {no_rent:,} have no rent figure here, and {no_wage_only:,} more have a rent figure but no finance wage.
 - **BLS withholds the finance wage for {len(withheld):,} counties to protect employers.** They include large places such as {"; ".join(places[:-1])}; and {places[-1]}, which therefore cannot be ranked. Another {no_row} counties have no private finance and insurance figure in the BLS file at all.
+- **"Finance wage" is short for the wage in BLS QCEW industry NAICS 52, which covers finance and insurance employers,** so pay at insurance employers is part of the figure.
 - **The wage is for jobs located in the county, not where workers live.**
 - **The wage is an average across all private finance and insurance jobs, not a starting salary, and it is not adjusted for cost of living.**
 - **{small} ranked counties have fewer than {SMALL_JOBS} finance jobs,** so their wage is based on a small number of jobs.
@@ -384,7 +387,7 @@ The chart of the top {CHART_N} splits each fit score into weight × power score.
     st.markdown("""
 - **If the state outlines cannot be loaded,** a short note takes the map's place. The rest of the page works as usual.
 - **Theme.** The comic-book look and the superpower names were made for this site.
-- **Animation.** Balloons, which are built into Streamlit (the free software this site runs on), appear once when your results first load. If your device is set to reduce motion, the balloons and card animation are turned off.
+- **Animation.** The hero cards jump into place when your results appear. If your device is set to reduce motion, they appear without moving.
 """)
 
 
@@ -452,10 +455,6 @@ with heroes_tab:
         f"A power score (0–100) is the percent of the {len(ranked):,} ranked counties that are the same or "
         "worse on that factor. Higher is always better, so cheaper rent scores higher."
     )
-    # balloons once, when a visitor first sees results
-    if "celebrated" not in st.session_state:
-        st.session_state["celebrated"] = True
-        st.balloons()
     st.dataframe(
         top[["rank", "NAME", "USPS", "fit"] + [column for column, *_ in FACTORS]],
         hide_index=True,
@@ -484,8 +483,9 @@ with heroes_tab:
             "household income (2022), not of a finance salary. Moves: net moves from elsewhere in the U.S. "
             "in the year to mid-2024 (Census Bureau). Job growth: change in employed residents (USDA "
             "Economic Research Service). Education: County Health Rankings 2025, University of Wisconsin "
-            "Population Health Institute. Finance wage: average weekly pay of private-sector finance and "
-            "insurance jobs located in the county, 2025 (Bureau of Labor Statistics); not a starting salary."
+            "Population Health Institute. Finance wage: average weekly pay of private-sector finance jobs "
+            "located in the county, 2025 (Bureau of Labor Statistics); not a starting salary. The full "
+            "definition is on How this works."
         )
     st.caption(
         f"{len(ranked):,} of {all_counties:,} counties are ranked: those with a value for all five "
